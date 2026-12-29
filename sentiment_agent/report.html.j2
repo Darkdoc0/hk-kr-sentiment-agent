@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hong Kong and Korea sentiment report</title>
+<style>
+:root{color-scheme:light;--bg:#f6f6f4;--card:#fff;--ink:#191919;--ink2:#666;--line:#e2e2df;--mid:#efefef;--s1:#257de0;--s2:#f47230;--up:#257de0;--down:#ec4647}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#111;--card:#191919;--ink:#efefef;--ink2:#9c9c9c;--line:#333;--mid:#383838;--s1:#338ced;--s2:#e76624;--up:#338ced;--down:#eb6263}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,"Noto Sans KR","Noto Sans TC",sans-serif}
+main{max-width:1120px;margin:auto;padding:32px 20px 64px}
+h1{font-size:28px;line-height:1.2;margin:0 0 6px}h2{font-size:20px;margin:40px 0 4px}h3{font-size:16px;margin:0}
+p{margin:4px 0 12px;max-width:75ch}.sub{color:var(--ink2)}
+.warn{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:10px 14px;margin:16px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;min-width:0}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:8px 10px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-weight:600;color:var(--ink2);font-size:13px}th:first-child,td:first-child{text-align:left}
+tr:last-child td{border-bottom:0}
+.bar{display:flex;gap:8px;align-items:center;margin:8px 0 12px;flex-wrap:wrap}
+button{font:inherit;font-size:14px;padding:6px 12px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--card);border-color:var(--ink)}
+button:focus-visible,a:focus-visible{outline:2px solid var(--s1);outline-offset:2px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:16px}
+.head{display:flex;justify-content:space-between;gap:12px;align-items:baseline;flex-wrap:wrap}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px 14px;margin:12px 0}
+dt{color:var(--ink2);font-size:13px}dd{margin:0;font-variant-numeric:tabular-nums}
+ul{list-style:none;margin:6px 0 0;padding:0}li{padding:6px 0;border-top:1px solid var(--line);font-size:14px;overflow-wrap:anywhere}
+a{color:inherit}svg{display:block;width:100%;height:auto;overflow:visible}svg text{fill:var(--ink2);font-size:12px}svg .v{fill:var(--ink)}
+.key{display:flex;gap:16px;font-size:13px;color:var(--ink2);flex-wrap:wrap;margin:6px 0}.key i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:6px}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--card);padding:6px 10px;border-radius:6px;font-size:13px;opacity:0;white-space:pre-line;max-width:280px;z-index:9}
+</style>
+</head>
+<body><main>
+<h1>Hong Kong and Korea sentiment report</h1>
+<p class="sub">Posts and news from the {{ m.report_days }} days to {{ m.generated }} UTC. Social data via {{ m.social_via }}, news via {{ m.news_via }}. Research output, not investment advice.</p>
+{% for w in m.warnings %}<div class="warn">{{ w }}</div>{% endfor %}
+
+<h2>Forecast for the next close</h2>
+<p>{{ m.forecast_text }}</p>
+<div class="card"><div class="key"><span><i style="background:var(--s1);height:9px;width:9px;border-radius:50%"></i>Predicted move</span><span><i style="background:var(--s1);opacity:.35"></i>80% range</span></div><div id="fc" class="scroll"></div></div>
+
+<div id="exchanges"></div>
+
+<h2>How well does this predict?</h2>
+<p>{{ m.verdict }}</p>
+<div class="card scroll"><table><thead><tr><th>Model</th><th>Mean abs. error</th><th>RMSE</th><th>Error vs no change</th><th>95% range</th><th>Direction right</th><th>95% range</th></tr></thead><tbody>
+{% for r in ev.models %}<tr><td>{{ r.model }}</td><td>{{ '%.3f'|format(r.mae_pct) }}%</td><td>{{ '%.3f'|format(r.rmse_pct) }}%</td>
+{% if r.hit_pct is defined %}<td>{{ '%+.2f'|format(-r.gain_pct) }}%</td><td>{{ '%+.2f'|format(-r.gain_hi) }} to {{ '%+.2f'|format(-r.gain_lo) }}%</td><td>{{ '%.1f'|format(r.hit_pct) }}%</td><td>{{ '%.1f'|format(r.hit_lo) }} to {{ '%.1f'|format(r.hit_hi) }}%</td>{% else %}<td>baseline</td><td></td><td></td><td></td>{% endif %}</tr>{% endfor %}
+</tbody></table></div>
+<p class="sub" style="margin-top:12px">Walk-forward test on {{ ev.n }} predictions over {{ ev.days }} trading days ({{ ev.first }} to {{ ev.last }}). Each used only prices, posts and news that existed at that day's close. Negative error is better. Prices rose in {{ '%.1f'|format(ev.up_share) }}% of cases.{% if ev.coverage %} The 80% range contained the actual close {{ '%.0f'|format(ev.coverage) }}% of the time.{% endif %}</p>
+</main><div id="tip" role="status"></div>
+<script id="data" type="application/json">{{ data }}</script>
+<script>
+const D=JSON.parse(document.getElementById('data').textContent),NS='http://www.w3.org/2000/svg',tip=document.getElementById('tip');
+const h=(t,a={},...k)=>{const e=document.createElement(t);for(const[x,v]of Object.entries(a))x==='text'?e.textContent=v:e.setAttribute(x,v);e.append(...k);return e};
+const s=(t,a={},x)=>{const e=document.createElementNS(NS,t);for(const[k,v]of Object.entries(a))e.setAttribute(k,v);if(x!=null)e.textContent=x;return e};
+const n=(x,d=0)=>x==null?'–':x.toLocaleString('en',{maximumFractionDigits:d,minimumFractionDigits:d});
+const px=(x,c)=>x==null?'–':(c==='KRW'?'₩'+n(x):'HK$'+n(x,2)),pc=x=>(x>0?'+':'')+(100*x).toFixed(2)+'%',sg=x=>x==null?'–':Math.abs(x)<.005?'0.00':(x>0?'+':'')+x.toFixed(2);
+const col=x=>x>0?'var(--up)':x<0?'var(--down)':'var(--ink2)';
+function hover(el,text){const show=e=>{tip.textContent=text;tip.style.opacity=1;const b=el.getBoundingClientRect(),x=e.clientX??b.left,y=e.clientY??b.top;tip.style.left=Math.min(x+14,innerWidth-tip.offsetWidth-8)+'px';tip.style.top=Math.max(8,y-tip.offsetHeight-10)+'px'};el.addEventListener('pointermove',show);el.addEventListener('pointerleave',()=>tip.style.opacity=0)}
+const svg=(w,ht,label)=>s('svg',{viewBox:`0 0 ${w} ${ht}`,role:'img','aria-label':label});
+
+function forecast(){const R=[...D.assets].sort((a,b)=>b.pred_ret-a.pred_ret),W=1040,L=170,P=230,row=30,H=R.length*row+30,g=svg(W,H,'Predicted move and 80% range per ticker');
+ const mx=Math.max(...R.map(r=>Math.max(Math.abs(r.lo/r.price-1),Math.abs(r.hi/r.price-1)))),X=v=>L+(W-L-P)*(v+mx)/(2*mx);
+ const st=mx>.06?.04:mx>.03?.02:.01;for(let t=-Math.floor(mx/st)*st;t<=mx+1e-9;t+=st){g.append(s('line',{x1:X(t),x2:X(t),y1:4,y2:H-24,stroke:'var(--line)','stroke-width':Math.abs(t)<1e-9?2:1}),s('text',{x:X(t),y:H-6,'text-anchor':'middle'},(t>1e-9?'+':'')+Math.round(t*100)+'%'))}
+ R.forEach((r,i)=>{const y=i*row+18,k=s('g');k.append(s('rect',{x:0,y:y-14,width:W,height:row,fill:'transparent'}),s('text',{class:'v',x:0,y:y+4},r.name),s('line',{x1:X(r.lo/r.price-1),x2:X(r.hi/r.price-1),y1:y,y2:y,stroke:'var(--s1)','stroke-opacity':.35,'stroke-width':4,'stroke-linecap':'round'}),s('circle',{cx:X(r.pred_price/r.price-1),cy:y,r:5,fill:'var(--s1)',stroke:'var(--card)','stroke-width':2}),s('text',{class:'v',x:W,y:y+4,'text-anchor':'end'},`${px(r.price,r.currency)} → ${px(r.pred_price,r.currency)}`));
+ hover(k,`${r.name} ${r.ticker}\nPredicted ${pc(r.pred_price/r.price-1)}\n80% range ${px(r.lo,r.currency)} to ${px(r.hi,r.currency)}\nPrice-only model ${px(r.pred_price_only,r.currency)}`);g.append(k)});
+ g.style.minWidth='760px';document.getElementById('fc').append(g)}
+
+function ranking(R,key){const W=1040,row=34,H=R.length*row+24,g=svg(W,H,'Tickers ranked by mentions with sentiment score'),mm=Math.max(...R.map(r=>r.mentions),1),sm=Math.max(...R.map(r=>Math.abs(r.sentiment)),.1),c=760,hw=150;
+ g.append(s('text',{x:180,y:12},'Mentions (estimated)'),s('text',{x:c,y:12,'text-anchor':'middle'},'Sentiment score'),s('text',{x:W,y:12,'text-anchor':'end'},'Direction'),s('line',{x1:c,x2:c,y1:20,y2:H,stroke:'var(--line)','stroke-width':2}));
+ R.forEach((r,i)=>{const y=i*row+24,k=s('g'),w=Math.max(2,330*r.mentions/mm),q=hw*Math.abs(r.sentiment)/sm,b=v=>`M${v},${y+5}`;
+ k.append(s('rect',{x:0,y,width:W,height:row,fill:'transparent'}),s('text',{class:'v',x:0,y:y+17},r.name),s('path',{d:`${b(180)}h${Math.max(0,w-4)}q4,0 4,4v8q0,4 -4,4h-${Math.max(0,w-4)}z`,fill:'var(--s1)'}),s('text',{class:'v',x:188+w,y:y+17},n(r.mentions)),
+ s('rect',{x:r.sentiment<0?c-q:c,y:y+5,width:q,height:16,rx:2,fill:col(r.sentiment)}),s('text',{class:'v',x:r.sentiment<0?c-q-6:c+q+6,y:y+17,'text-anchor':r.sentiment<0?'end':'start'},sg(r.sentiment)),s('text',{class:'v',x:W,y:y+17,'text-anchor':'end'},(r.direction==='Bullish'?'▲ ':r.direction==='Bearish'?'▼ ':'● ')+r.direction));
+ hover(k,Object.entries(r.by_source).map(([a,v])=>`${a}: ${n(v.posts)} posts read, sentiment ${sg(v.sentiment)}`).join('\n')+`\nnews: ${r.news_count} articles, sentiment ${sg(r.news_sentiment)}`);g.append(k)});g.style.minWidth='760px';return g}
+
+function chart(r){const B=r.bars,W=480,H=150,T=52,L=0,Rr=70,g=svg(W,H+T+22,`${r.name} close, levels and daily sentiment`),lv=[r.support,r.resistance].filter(v=>v!=null),lo=Math.min(...B.map(b=>b.c),...lv),hi=Math.max(...B.map(b=>b.c),...lv),X=i=>L+(W-L-Rr)*i/(B.length-1),Y=v=>8+(H-16)*(1-(v-lo)/((hi-lo)||1));
+ [[r.support,'Support'],[r.resistance,'Resist.']].forEach(([v,t])=>{if(v!=null)g.append(s('line',{x1:L,x2:W-Rr,y1:Y(v),y2:Y(v),stroke:'var(--ink2)','stroke-dasharray':'4 4'}),s('text',{x:W-Rr+6,y:Y(v)+4},t))});
+ g.append(s('path',{d:B.map((b,i)=>(i?'L':'M')+X(i).toFixed(1)+','+Y(b.c).toFixed(1)).join(''),fill:'none',stroke:'var(--s1)','stroke-width':2,'stroke-linejoin':'round'}));
+ const m=Math.max(...B.map(b=>Math.abs(b.s??0)),.02),z=H+T/2+6,bw=Math.max(2,(W-Rr)/B.length-2);g.append(s('line',{x1:L,x2:W-Rr,y1:z,y2:z,stroke:'var(--line)'}),s('text',{x:W-Rr+6,y:z+4},'Sentiment'));
+ B.forEach((b,i)=>{if(b.s){const q=(T/2-2)*Math.abs(b.s)/m;g.append(s('rect',{x:X(i)-bw/2,y:b.s>0?z-q:z,width:bw,height:q,fill:col(b.s)}))}const k=s('rect',{x:X(i)-(W-Rr)/B.length/2,y:0,width:(W-Rr)/B.length,height:H+T+8,fill:'transparent'});hover(k,`${b.d}\nClose ${px(b.c,r.currency)}\nSentiment ${sg(b.s)}`);g.append(k)});
+ g.append(s('text',{x:0,y:H+T+20},B[0].d),s('text',{x:W-Rr,y:H+T+20,'text-anchor':'end'},B[B.length-1].d));return g}
+
+const link=(u,t)=>/^https?:/.test(u||'')?h('a',{href:u,target:'_blank',rel:'noopener noreferrer',text:t}):h('span',{text:t});
+function card(r){const c=h('section',{class:'card'}),f=[['Overall sentiment',`${sg(r.sentiment)} ${r.direction}`],['News sentiment',sg(r.news_sentiment)],['Crowd position',`${r.crowd_position} (${r.longs} long, ${r.shorts} short)`],['Model position',r.model_position],['Support',px(r.support,r.currency)+(r.support?` (${r.support_touches}×)`:'')],['Resistance',px(r.resistance,r.currency)+(r.resistance?` (${r.resistance_touches}×)`:'')],['Price posters quote',r.crowd_price?`${px(r.crowd_price,r.currency)} (${r.crowd_price_n} posts)`:'Too few'],['Next close',px(r.pred_price,r.currency)]];
+ if(r.holder_sentiment!=null)f.push(['Verified holders',`${sg(r.holder_sentiment)} (${r.holder_posts} posts)`]);
+ c.append(h('div',{class:'head'},h('h3',{text:`${r.name} ${r.ticker}`}),h('span',{text:`${px(r.price,r.currency)}  ${pc(r.day_change)}`})),h('dl',{},...f.map(([a,b])=>h('div',{},h('dt',{text:a}),h('dd',{text:b})))),chart(r));
+ const l=h('ul');r.top_posts.forEach(p=>l.append(h('li',{},link(p.url,p.text),h('div',{class:'sub',text:`${p.source}, ${p.when}, score ${sg(p.score)}`}))));r.top_news.forEach(p=>l.append(h('li',{},link(p.url,p.text),h('div',{class:'sub',text:`News, ${p.when}, score ${sg(p.score)}`}))));c.append(l);return c}
+
+const sorts={mentions:['Most mentioned',(a,b)=>b.mentions-a.mentions],sentiment:['Most bullish',(a,b)=>b.sentiment-a.sentiment],bear:['Most bearish',(a,b)=>a.sentiment-b.sentiment],pred:['Highest forecast',(a,b)=>b.pred_ret-a.pred_ret]};let cur='mentions';
+function draw(){const root=document.getElementById('exchanges');root.replaceChildren();const bar=h('div',{class:'bar'},h('span',{class:'sub',text:'Sort tickers by'}));for(const[k,[t]]of Object.entries(sorts)){const b=h('button',{'aria-pressed':k===cur,text:t});b.onclick=()=>{cur=k;draw()};bar.append(b)}
+ for(const e of D.exchanges){const R=D.assets.filter(a=>a.exchange===e.code).sort(sorts[cur][1]);root.append(h('h2',{text:`${e.name} (${e.code})`}),h('p',{class:'sub',text:e.note}));if(e===D.exchanges[0])root.append(bar);const c=h('div',{class:'card scroll',style:'margin-bottom:16px'});c.append(ranking(R));root.append(c,h('div',{class:'grid'},...R.map(card)))}}
+forecast();draw();
+</script></body></html>
