@@ -35,7 +35,7 @@ a{color:inherit}svg{display:block;width:100%;height:auto;overflow:visible}svg te
 </head>
 <body><main>
 <h1>Hong Kong and Korea sentiment report</h1>
-<p class="sub">Posts and news from the {{ m.report_days }} days to {{ m.generated }} UTC. Social data via {{ m.social_via }}, news via {{ m.news_via }}. Research output, not investment advice.</p>
+<p class="sub">Posts and news from the {{ m.report_days }} days to {{ m.generated }} UTC, prices to the {{ m.prices_to }} close. Social data via {{ m.social_via }}, news via {{ m.news_via }}. Research output, not investment advice.</p>
 {% for w in m.warnings %}<div class="warn">{{ w }}</div>{% endfor %}
 
 <h2>Forecast for the next close</h2>

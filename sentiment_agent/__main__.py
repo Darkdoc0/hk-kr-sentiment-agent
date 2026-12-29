@@ -61,7 +61,7 @@ def run(args) -> None:
     text = (f"The model expects {ups} of {len(rows)} tickers to rise. Its largest call is {best['name']} at "
             f"{100 * (np.exp(best['pred_ret']) - 1):+.2f}%. The likely range is far wider than any predicted move.")
     report.build(rows, feat, ev, {
-        "generated": f"{at:%d %b %Y %H:%M}", "report_days": REPORT_DAYS, "warnings": warnings, "forecast_text": text,
+        "generated": f"{at:%d %b %Y %H:%M}", "prices_to": f"{bars.date.max():%d %b}", "report_days": REPORT_DAYS, "warnings": warnings, "forecast_text": text,
         "social_via": "Apify" if args.backend == "apify" else "direct requests",
         "news_via": {"exa": "Exa", "tavily": "Tavily", "google_news_rss": "Google News"}[articles.provider.iloc[0]]})
     wf[["date", "ticker", "close", "next_ret", "pred_price", "pred_full", "half_width", "covered"]].to_csv(
@@ -79,12 +79,15 @@ def run(args) -> None:
 
 
 def settle(preds: pd.DataFrame, bars: pd.DataFrame) -> pd.DataFrame:
-    """Attach the first close after each prediction; rows without one yet are dropped."""
+    """Attach the first close after each prediction.
+
+    Dropped: rows with no such close yet, and rows made after it, which are not forecasts.
+    """
     done = []
     for p in preds.itertuples(index=False):
         d = bars[bars.ticker == p.ticker].sort_values("date")
         base, later = d[d.date == p.date], d[d.date > p.date]
-        if len(later) and len(base):
+        if len(later) and len(base) and pd.Timestamp(p.made_at) < later.close_utc.iloc[0]:
             # Compare returns: adjusted closes shift after a dividend, returns do not.
             real = p.close * later.close.iloc[0] / base.close.iloc[0]
             done.append({**p._asdict(), "actual_date": later.date.iloc[0].date(), "actual": real,

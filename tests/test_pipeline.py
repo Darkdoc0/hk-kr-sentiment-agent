@@ -74,6 +74,14 @@ def test_date_only_news_counts_after_that_days_close():
     assert news.end_of_day(ts).tolist() == [utc("2026-12-29 23:59"), utc("2026-12-29 06:43")]
 
 
+def test_missing_last_close_comes_from_the_same_days_quote():
+    nan = float("nan")
+    d = pd.DataFrame({"high": [2, nan], "low": [1, nan], "close": [1.5, nan], "volume": [9, 9]}, index=pd.to_datetime(["2026-12-28", "2026-12-29"]))
+    q = {"regularMarketTime": utc("2026-12-29 08:08").timestamp(), "regularMarketPrice": 3, "regularMarketDayHigh": 4, "regularMarketDayLow": 2}
+    assert prices.fill_last_close(d, q, "Asia/Hong_Kong").close.iloc[-1] == 3
+    assert np.isnan(prices.fill_last_close(d, {**q, "regularMarketTime": utc("2026-12-28 08:08").timestamp()}, "Asia/Hong_Kong").close.iloc[-1])
+
+
 def test_quoted_prices():
     assert prices.quoted_prices("20만 간다 18만5천", 180000, "KRW") == [200000, 185000]
     assert prices.quoted_prices("目標 60蚊, 9999元", 55, "HKD") == [60]
@@ -134,9 +142,11 @@ def test_no_lookahead():
 
 def test_settle_uses_first_later_close():
     bars = pd.DataFrame({"ticker": "0700.HK", "date": pd.to_datetime(["2026-12-24", "2026-12-28", "2026-12-29"]), "close": [100., 110., 50.]})
-    p = pd.DataFrame([dict(ticker="0700.HK", date=pd.Timestamp("2026-12-24"), close=100., pred_price=105., lo=90., hi=108.)])
+    bars["close_utc"] = (bars.date + pd.Timedelta(hours=8)).dt.tz_localize("UTC")
+    p = pd.DataFrame([dict(ticker="0700.HK", date=pd.Timestamp("2026-12-24"), close=100., pred_price=105., lo=90., hi=108., made_at="2026-12-24T09:00Z")])
     r = settle(p, bars).iloc[0]
     assert r.actual == pytest.approx(110) and r.direction_right and not r.in_range
+    assert settle(p.assign(made_at="2026-12-28T09:00Z"), bars).empty  # made after the close it "predicts"
 
 
 def test_report_escapes_scraped_text(tmp_path, monkeypatch):
@@ -177,3 +187,23 @@ def test_apify_backend_round_trip(monkeypatch):
     client.status = "FAILED"
     with pytest.raises(RuntimeError):
         fetch.fetch_pages(jobs, "apify")
+
+
+def test_waits_for_a_free_apify_slot():
+    from sentiment_agent import fetch
+
+    class Busy(fetch.ApifyApiError):
+        def __init__(self, text):
+            Exception.__init__(self, text)
+
+    replies = iter([Busy("exceed your limit of 5 concurrent Actor runs"), "done"])
+
+    def call():
+        r = next(replies)
+        if isinstance(r, Exception):
+            raise r
+        return r
+
+    assert fetch._start(call, wait=0) == "done"
+    with pytest.raises(fetch.ApifyApiError):
+        fetch._start(lambda: (_ for _ in ()).throw(Busy("other problem")), wait=0)

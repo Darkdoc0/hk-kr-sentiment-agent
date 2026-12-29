@@ -1,6 +1,7 @@
 """Daily price bars, bar-close times in UTC, and support/resistance levels."""
 from __future__ import annotations
 
+import logging
 import re
 
 import numpy as np
@@ -8,6 +9,18 @@ import pandas as pd
 import yfinance as yf
 
 from .config import ASSETS, EXCHANGES
+
+log = logging.getLogger(__name__)
+
+
+def fill_last_close(d: pd.DataFrame, quote: dict, tz: str) -> pd.DataFrame:
+    """Overnight, Yahoo lists the finished day with a volume but no prices. Its quote has the official close."""
+    d, day = d.copy(), d.index[-1]
+    when = quote.get("regularMarketTime")
+    when = pd.Timestamp(when, unit="s", tz="UTC") if isinstance(when, (int, float)) else pd.Timestamp(when) if when else None
+    if when is not None and when.tz_convert(tz).date() == day.date():
+        d.loc[day, ["high", "low", "close"]] = [quote.get(k) for k in ("regularMarketDayHigh", "regularMarketDayLow", "regularMarketPrice")]
+    return d
 
 
 def load(period: str = "2y", now: pd.Timestamp | None = None) -> pd.DataFrame:
@@ -17,7 +30,14 @@ def load(period: str = "2y", now: pd.Timestamp | None = None) -> pd.DataFrame:
     frames = []
     for a in ASSETS:
         ex = EXCHANGES[a.exchange]
-        d = raw[a.ticker].rename(columns=str.lower)[["open", "high", "low", "close", "volume"]].dropna()
+        d = raw[a.ticker].rename(columns=str.lower)[["high", "low", "close", "volume"]].dropna(how="all")
+        if len(d) and np.isnan(d.close.iloc[-1]):
+            ticker = yf.Ticker(a.ticker)
+            ticker.history(period="5d")  # fills history_metadata
+            d = fill_last_close(d, ticker.history_metadata, ex.tz)
+            if np.isnan(d.close.iloc[-1]):
+                log.warning("%s: no price yet for %s", a.ticker, d.index[-1].date())
+        d = d.dropna()
         if d.empty:
             raise RuntimeError(f"No price data for {a.ticker}")
         dates = pd.DatetimeIndex(d.index).tz_localize(None).normalize()

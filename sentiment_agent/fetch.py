@@ -12,6 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 
 import requests
+from apify_client.errors import ApifyApiError
 from apify_shared.consts import ActorPermissionLevel
 
 from .config import ACTOR_CHEERIO, ACTOR_LIHKG
@@ -35,10 +36,23 @@ def _apify():
     return ApifyClient(token)
 
 
+def _start(call, wait: float = 20, tries: int = 30):
+    """Apify's free plan allows 5 runs at once. Wait for a free slot instead of losing the whole run."""
+    for attempt in range(tries):
+        try:
+            return call()
+        except ApifyApiError as e:
+            if "concurrent Actor runs" not in str(e) or attempt == tries - 1:
+                raise
+            log.warning("Apify is at its limit of simultaneous runs; trying again in %ds", wait)
+            time.sleep(wait)
+
+
 def run_actor(actor: str, run_input: dict, **limits) -> list[dict]:
     client = _apify()
     # Least privilege: these scrapers never need access to the rest of the account.
-    run = client.actor(actor).call(run_input=run_input, logger=None, force_permission_level=ActorPermissionLevel.LIMITED_PERMISSIONS, **limits)
+    run = _start(lambda: client.actor(actor).call(
+        run_input=run_input, logger=None, force_permission_level=ActorPermissionLevel.LIMITED_PERMISSIONS, **limits))
     if not run or run["status"] != "SUCCEEDED":
         raise RuntimeError(f"Apify actor {actor} did not succeed: {run and run['status']}")
     items = list(client.dataset(run["defaultDatasetId"]).iterate_items())

@@ -61,6 +61,7 @@ Samsung's board gets thousands of posts a day, so reading newest-first never get
 
 - **Walk-forward test.** Each day is predicted by a model trained only on outcomes already known at that moment. Seoul closes before Hong Kong, so the cut-off is a time, not a date.
 - **Date-only news counts as end of day.** Otherwise a story written after the close would look as if it was known before it.
+- **Late forecasts do not count.** `check` ignores any forecast made after the close it was meant to predict.
 - **No engagement in the model.** Likes and views are totals as of today. On a past date they would be information from the future, so they appear in the report but not in the model.
 - **Fixed settings.** Model penalties were set in advance, not tuned on the test days.
 - **Baseline.** Results are compared with guessing "no change". The 95% ranges resample whole days, because stocks move together.
@@ -72,11 +73,11 @@ Samsung's board gets thousands of posts a day, so reading newest-first never get
 |---|---|---|
 | No change | 2.30% | |
 | Price only | 2.32% | 51.5% |
-| Price + sentiment | 2.41% | 47.3% |
+| Price + sentiment | 2.39% | 47.7% |
 
-240 predictions over 24 trading days, 24 November to 28 December. **Neither model beat the "no change" guess, and sentiment did not improve on prices alone** (error +3.7%, 95% range -2.9% to +10.2%). The 80% ranges contained the actual close 88% of the time.
+240 predictions over 24 trading days, 24 November to 28 December. **Neither model beat the "no change" guess, and sentiment did not improve on prices alone** (error +3.2%, 95% range -3.2% to +9.5%). The 80% ranges contained the actual close 86% of the time.
 
-LIHKG returned no results during this run, through Apify or directly, so Hong Kong posts come from ETNet and Telegram. ETNet articles were collected a few minutes after the rest and merged in before the model ran; a fresh `run` collects everything in one go.
+LIHKG returned no results during this run, through Apify or directly, so Hong Kong posts come from ETNet and Telegram. Every other page requested came back.
 
 **First live check.** Forecasts saved on 28 December (a test run without Apify, Exa, ETNet or LIHKG) were compared with the 29 December closes: average error 1.31% against 1.53% for "no change", 5 of 10 directions right, 9 of 10 inside the 80% range. One day is far too little to draw a conclusion from. Run `check` again after each close to extend it.
 
